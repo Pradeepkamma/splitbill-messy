@@ -1,30 +1,30 @@
 from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
-from app.db import get_group, insert_group
-from app.exceptions import swallow
+from app.db import insert_group, require_group
+from app.exceptions import InvalidInput, swallow
 from app.models import group_payload
 
 router = APIRouter()
 
 
+def _is_filled(value):
+    return isinstance(value, str) and bool(value.strip())
+
+
 def _require_name(payload):
-    if not isinstance(payload, dict):
-        raise ValueError("body")
+    """Validate a new group. Names are kept exactly as given, apostrophes included; blank names are refused."""
     name = payload.get("name")
-    if not isinstance(name, str) or not name.strip():
-        raise ValueError("name")
+    if not _is_filled(name):
+        raise InvalidInput("name must be a non-empty string")
     people = payload.get("participants")
-    if not isinstance(people, list) or len(people) == 0:
-        raise ValueError("participants")
-    cleaned = []
-    for person in people:
-        if not isinstance(person, str) or not person.strip():
-            raise ValueError("participant")
-        if person.strip() in cleaned:
-            raise ValueError("duplicate")
-        cleaned.append(person.strip())
-    return name.strip(), cleaned
+    if not isinstance(people, list) or not people:
+        raise InvalidInput("participants must be a non-empty list of names")
+    if not all(_is_filled(person) for person in people):
+        raise InvalidInput("every participant must be a non-empty string")
+    if len(set(people)) != len(people):
+        raise InvalidInput("participants must not repeat a name")
+    return name, list(people)
 
 
 @router.post("/groups")
@@ -38,7 +38,4 @@ def post_group(payload: dict):
 @router.get("/groups/{group_id}")
 @swallow
 def read_group(group_id: int):
-    group = get_group(group_id)
-    if group is None:
-        raise LookupError("missing")
-    return JSONResponse(content=group)
+    return JSONResponse(content=require_group(group_id))
