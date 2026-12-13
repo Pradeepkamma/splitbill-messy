@@ -8,10 +8,16 @@ from app import db
 
 
 def test_create_group_returns_exactly_id_name_and_participants(client):
-    response = client.post("/groups", json={"name": "Friday dinner", "participants": ["Dev", "Rhea", "Asha"]})
+    response = client.post(
+        "/groups", json={"name": "Friday dinner", "participants": ["Dev", "Rhea", "Asha"]}
+    )
     assert response.status_code == 201
     body = response.json()
-    assert body == {"id": body["id"], "name": "Friday dinner", "participants": ["Dev", "Rhea", "Asha"]}
+    assert body == {
+        "id": body["id"],
+        "name": "Friday dinner",
+        "participants": ["Dev", "Rhea", "Asha"],
+    }
     assert isinstance(body["id"], int)
     assert client.get(f"/groups/{body['id']}").json() == body
 
@@ -65,7 +71,8 @@ def test_failed_group_insert_rolls_back_and_releases_the_lock(client):
     with pytest.raises(sqlite3.Error):
         db.insert_group("Broken", ["Asha", object()])
     assert db.get_group(1) is None
-    # Before the fix the abandoned write transaction kept the file locked: this raised "database is locked".
+    # Before the fix, the abandoned write transaction kept the file locked,
+    # so this raised "database is locked".
     gid = db.insert_group("Next", ["Asha"])
     assert db.get_group(gid) == {"id": gid, "name": "Next", "participants": ["Asha"]}
 
@@ -92,12 +99,46 @@ def test_connection_rolls_back_on_error(client):
         assert conn.execute("SELECT count(*) FROM groups").fetchone()[0] == 0
 
 
+def test_connection_is_closed_when_the_database_file_is_unreadable(tmp_path, monkeypatch):
+    corrupt = tmp_path / "corrupt.db"
+    corrupt.write_bytes(b"this is not a sqlite database " * 20)
+    monkeypatch.setenv("SPLITBILL_DB", str(corrupt))
+    opened = []
+    real_connect = sqlite3.connect
+
+    def recording_connect(*args, **kwargs):
+        opened.append(real_connect(*args, **kwargs))
+        return opened[-1]
+
+    monkeypatch.setattr(db.sqlite3, "connect", recording_connect)
+    with pytest.raises(sqlite3.DatabaseError):
+        db.get_conn()
+    assert len(opened) == 1
+    with pytest.raises(sqlite3.ProgrammingError):
+        opened[0].execute("SELECT 1")
+
+
+@pytest.mark.parametrize(
+    "extra, stored", [({}, ""), ({"description": None}, ""), ({"description": "  cab "}, "cab")]
+)
+def test_description_is_optional_and_trimmed(client, group, extra, stored):
+    gid = group()
+    body = {"payer": "Asha", "amount": "50.00", **extra}
+    response = client.post(f"/groups/{gid}/expenses", json=body)
+    assert response.status_code == 201
+    assert response.json()["description"] == stored
+    assert [item["description"] for item in db.list_expenses(gid)] == [stored]
+
+
 def test_expenses_keep_participant_order(client, group, spend):
     gid = group()
     spend(gid, "Asha", "9.00", ["Rhea", "Asha", "Dev"])
     spend(gid, "Dev", "3.00")
     expenses = db.list_expenses(gid)
-    assert [item["participants"] for item in expenses] == [["Rhea", "Asha", "Dev"], ["Dev", "Rhea", "Asha"]]
+    assert [item["participants"] for item in expenses] == [
+        ["Rhea", "Asha", "Dev"],
+        ["Dev", "Rhea", "Asha"],
+    ]
     assert [item["amount"] for item in expenses] == ["9.00", "3.00"]
 
 

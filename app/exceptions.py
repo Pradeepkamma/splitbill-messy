@@ -10,13 +10,17 @@ class GroupNotFound(LookupError):
 
 
 class InvalidInput(ValueError):
-    """The request breaks a rule in SPEC.md: a bad amount, an unknown person, a blank name. Answered with 422."""
+    """The request breaks a rule in SPEC.md. Answered with 422.
+
+    Examples: a bad amount, an unknown person, a blank name.
+    """
 
 
 def swallow(fn):
     """Answer domain errors with 404 or 422.
 
-    Any other exception is a genuine bug: it propagates, so FastAPI logs the traceback and answers 500.
+    Any other exception is a genuine bug: it propagates,
+    so FastAPI logs the traceback and answers 500.
     """
 
     @wraps(fn)

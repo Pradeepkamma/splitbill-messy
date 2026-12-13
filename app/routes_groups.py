@@ -13,7 +13,10 @@ def _is_filled(value):
 
 
 def _require_name(payload):
-    """Validate a new group. Names are kept exactly as given, apostrophes included; blank names are refused."""
+    """Validate a new group.
+
+    Names are kept exactly as given, apostrophes included. Blank names are refused.
+    """
     name = payload.get("name")
     if not _is_filled(name):
         raise InvalidInput("name must be a non-empty string")

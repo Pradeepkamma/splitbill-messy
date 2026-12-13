@@ -28,8 +28,17 @@ _SCHEMA = (
     )""",
 )
 
-# SQLite ids are signed 64-bit integers. A larger id cannot exist, and binding one would overflow the driver.
+# SQLite ids are signed 64-bit integers. A larger id cannot exist,
+# and binding one would overflow the driver.
 _MAX_ID = 2**63 - 1
+
+_MEMBERS_SQL = "SELECT name FROM members WHERE group_id = ? ORDER BY position"
+_EXPENSES_SQL = "SELECT id, payer, amount, description FROM expenses WHERE group_id = ? ORDER BY id"
+_SHARES_SQL = (
+    "SELECT s.expense_id, s.name FROM expense_shares AS s "
+    "JOIN expenses AS e ON e.id = s.expense_id "
+    "WHERE e.group_id = ? ORDER BY s.expense_id, s.position"
+)
 
 
 def get_conn():
@@ -79,8 +88,9 @@ def get_group(group_id):
         row = conn.execute("SELECT id, name FROM groups WHERE id = ?", (group_id,)).fetchone()
         if row is None:
             return None
-        members = conn.execute("SELECT name FROM members WHERE group_id = ? ORDER BY position", (group_id,)).fetchall()
-    return {"id": row["id"], "name": row["name"], "participants": [item["name"] for item in members]}
+        members = conn.execute(_MEMBERS_SQL, (group_id,)).fetchall()
+    participants = [item["name"] for item in members]
+    return {"id": row["id"], "name": row["name"], "participants": participants}
 
 
 def require_group(group_id):
@@ -106,14 +116,8 @@ def insert_expense(group_id, payer, amount, description, participants):
 
 def list_expenses(group_id):
     with connection() as conn:
-        rows = conn.execute(
-            "SELECT id, payer, amount, description FROM expenses WHERE group_id = ? ORDER BY id", (group_id,)
-        ).fetchall()
-        shares = conn.execute(
-            "SELECT s.expense_id, s.name FROM expense_shares AS s JOIN expenses AS e ON e.id = s.expense_id "
-            "WHERE e.group_id = ? ORDER BY s.expense_id, s.position",
-            (group_id,),
-        ).fetchall()
+        rows = conn.execute(_EXPENSES_SQL, (group_id,)).fetchall()
+        shares = conn.execute(_SHARES_SQL, (group_id,)).fetchall()
     names = {}
     for share in shares:
         names.setdefault(share["expense_id"], []).append(share["name"])

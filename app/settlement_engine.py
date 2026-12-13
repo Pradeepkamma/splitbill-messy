@@ -36,7 +36,10 @@ def balances_for(expenses, members):
 
 
 def settle(expenses, members):
-    """Transfers that clear every balance. Debtors pay in group order; each pays creditors in group order."""
+    """Transfers that clear every balance.
+
+    Debtors pay in group order, and each debtor pays creditors in group order.
+    """
     balances = balances_for(expenses, members)
     creditors = [[name, amount] for name, amount in balances.items() if amount > 0]
     transfers = []

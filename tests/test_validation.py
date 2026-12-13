@@ -21,7 +21,9 @@ def test_missing_group_is_404(client, path):
 
 
 def test_expense_for_missing_group_is_404(client):
-    response = client.post("/groups/999/expenses", json={"payer": "Asha", "amount": "10.00", "description": "x"})
+    response = client.post(
+        "/groups/999/expenses", json={"payer": "Asha", "amount": "10.00", "description": "x"}
+    )
     assert response.status_code == 404
 
 
@@ -119,10 +121,13 @@ def test_bad_amount_is_refused_and_not_stored(client, group, transfers, amount):
 
 @pytest.mark.parametrize("token", ["NaN", "Infinity", "-Infinity", "1e400"])
 def test_non_finite_json_number_is_refused(client, group, transfers, token):
-    # Python's JSON parser turns these into float nan/inf; they once poisoned or hung the settlement.
+    # Python's JSON parser turns these into float nan/inf.
+    # They once poisoned or hung the settlement.
     gid = group()
     content = '{"payer": "Asha", "amount": %s, "description": "x", "participants": ["Dev"]}' % token
-    response = client.post(f"/groups/{gid}/expenses", content=content, headers={"content-type": "application/json"})
+    response = client.post(
+        f"/groups/{gid}/expenses", content=content, headers={"content-type": "application/json"}
+    )
     assert response.status_code in REFUSED
     assert transfers(gid) == []
 
@@ -146,6 +151,8 @@ def test_valid_amount_is_stored_with_two_decimals(group, spend, amount, stored):
 
 def test_refusal_explains_itself(client, group):
     gid = group()
-    response = client.post(f"/groups/{gid}/expenses", json={"payer": "Zed", "amount": "1.00", "description": "x"})
+    response = client.post(
+        f"/groups/{gid}/expenses", json={"payer": "Zed", "amount": "1.00", "description": "x"}
+    )
     assert response.status_code == 422
     assert "payer" in response.json()["detail"]
